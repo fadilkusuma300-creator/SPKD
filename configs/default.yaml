@@ -1,0 +1,97 @@
+scms:
+  data_path: "data/SCMS_Delivery_History_Dataset.csv"
+  initial_history_ratio: 0.40
+  oof_dev_ratio: 0.80
+  outer_windows: 3
+  inner_windows_k: 2
+  severe_delay_days: 14
+  seeds:
+    - 42
+    - 52
+    - 62
+    - 72
+    - 82
+    - 92
+    - 102
+    - 112
+    - 122
+    - 132
+    - 142
+    - 152
+    - 162
+    - 172
+    - 182
+    - 192
+    - 202
+    - 212
+    - 222
+    - 232
+    - 242
+    - 252
+    - 262
+    - 272
+    - 282
+  bootstrap_resamples: 5000
+  budgets:
+    - 0.10
+    - 0.05
+
+catboost:
+  iterations: 1000
+  depth: 7
+  learning_rate: 0.035
+  l2_leaf_reg: 6.0
+  early_stopping_rounds: 80
+
+spkd:
+  temperature: 1.5
+  alpha_max: 0.70
+  gamma: 1.0
+  gd_fixed_weight: 0.35
+  sensitivity_grid:
+    temperature: [1.0, 1.5, 2.0]
+    alpha_max: [0.5, 0.7, 0.8]
+    gamma: [0.5, 1.0, 2.0]
+
+ft_transformer:
+  d_token: 64
+  n_layers: 3
+  n_heads: 4
+  dropout: 0.15
+  lr: 0.001
+  weight_decay: 0.0001
+  batch_size: 256
+  max_epochs: 60
+  patience: 10
+
+syndelay:
+  data_path: "data/syndelay.csv"
+  target_col: null
+  early_features: null
+  privileged_features: null
+  train_ratio: 0.80
+  val_ratio: 0.10
+  test_ratio: 0.10
+  split_seed: 42
+  seeds:
+    - 42
+    - 52
+    - 62
+    - 72
+    - 82
+    - 92
+    - 102
+    - 112
+    - 122
+    - 132
+    - 142
+    - 152
+    - 162
+    - 172
+    - 182
+  bootstrap_resamples: 5000
+
+statistics:
+  alpha: 0.05
+  betas: [0.10, 0.20]
+  delta_mins: [0.004, 0.002]
