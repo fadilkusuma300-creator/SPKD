@@ -16,7 +16,7 @@ The repository implements:
 ## Repository Structure
 
 ```text
-SPKD-Procurement-Delay-Warning/
+SPKD/
 ├── configs/
 │   └── default.yaml              # Hyperparameters, paired seeds, and protocol settings
 ├── src/

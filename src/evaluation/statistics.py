@@ -47,9 +47,15 @@ def paired_cluster_bootstrap_scms(
 
     point_diffs = []
     for s in range(n_seeds):
-        w_a = [_eval_metric(window_ys[w], probs_a_by_seed[s][w]) for w in range(n_windows)]
-        w_b = [_eval_metric(window_ys[w], probs_b_by_seed[s][w]) for w in range(n_windows)]
-        point_diffs.append(float(np.nanmean(w_a) - np.nanmean(w_b)))
+        if metric == "brier":
+            y_all = np.concatenate(window_ys)
+            pa_all = np.concatenate(probs_a_by_seed[s])
+            pb_all = np.concatenate(probs_b_by_seed[s])
+            point_diffs.append(float(_eval_metric(y_all, pa_all) - _eval_metric(y_all, pb_all)))
+        else:
+            w_a = [_eval_metric(window_ys[w], probs_a_by_seed[s][w]) for w in range(n_windows)]
+            w_b = [_eval_metric(window_ys[w], probs_b_by_seed[s][w]) for w in range(n_windows)]
+            point_diffs.append(float(np.nanmean(w_a) - np.nanmean(w_b)))
     point_est = float(np.mean(point_diffs))
 
     boot_diffs = np.empty(n_resamples, dtype=float)
@@ -62,13 +68,19 @@ def paired_cluster_bootstrap_scms(
 
         seed_diffs = []
         for s in range(n_seeds):
-            w_a, w_b = [], []
-            for w in range(n_windows):
-                idx = sampled_indices_per_win[w]
-                y_sub = window_ys[w][idx]
-                w_a.append(_eval_metric(y_sub, probs_a_by_seed[s][w][idx]))
-                w_b.append(_eval_metric(y_sub, probs_b_by_seed[s][w][idx]))
-            seed_diffs.append(float(np.nanmean(w_a) - np.nanmean(w_b)))
+            if metric == "brier":
+                y_sub_all = np.concatenate([window_ys[w][sampled_indices_per_win[w]] for w in range(n_windows)])
+                pa_sub_all = np.concatenate([probs_a_by_seed[s][w][sampled_indices_per_win[w]] for w in range(n_windows)])
+                pb_sub_all = np.concatenate([probs_b_by_seed[s][w][sampled_indices_per_win[w]] for w in range(n_windows)])
+                seed_diffs.append(float(_eval_metric(y_sub_all, pa_sub_all) - _eval_metric(y_sub_all, pb_sub_all)))
+            else:
+                w_a, w_b = [], []
+                for w in range(n_windows):
+                    idx = sampled_indices_per_win[w]
+                    y_sub = window_ys[w][idx]
+                    w_a.append(_eval_metric(y_sub, probs_a_by_seed[s][w][idx]))
+                    w_b.append(_eval_metric(y_sub, probs_b_by_seed[s][w][idx]))
+                seed_diffs.append(float(np.nanmean(w_a) - np.nanmean(w_b)))
         boot_diffs[b] = float(np.nanmean(seed_diffs))
 
     lo, hi = np.nanpercentile(boot_diffs, [2.5, 97.5])
@@ -144,6 +156,8 @@ def order_level_paired_brier_sd(
     brier_b = (np.asarray(probs_b, dtype=float) - np.asarray(y_true, dtype=float)) ** 2
     z_df = pd.DataFrame({"oid": order_ids, "diff": brier_a - brier_b})
     z_order = z_df.groupby("oid")["diff"].mean().to_numpy(dtype=float)
+    if len(z_order) <= 1:
+        return np.nan, int(len(z_order))
     return float(np.std(z_order, ddof=1)), int(len(z_order))
 
 

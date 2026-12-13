@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
-from catboost import CatBoostClassifier, CatBoostRegressor, Pool
+from catboost import CatBoost, CatBoostClassifier, Pool
 from scipy.special import expit
 from sklearn.model_selection import StratifiedKFold
 
@@ -86,7 +86,7 @@ def fit_soft_target_catboost(
     catboost_cfg: Dict[str, Any],
     val_df: Optional[pd.DataFrame] = None,
     y_val: Optional[np.ndarray] = None,
-) -> CatBoostRegressor:
+) -> CatBoost:
     """Fit CatBoost student on continuous soft targets y_tilde in [0, 1].
 
     Uses CrossEntropy loss with sample weights determined solely by hard labels omega(y_i).
@@ -106,16 +106,18 @@ def fit_soft_target_catboost(
         weight=sample_weight,
     )
 
-    model = CatBoostRegressor(
-        iterations=catboost_cfg.get("iterations", 1000),
-        depth=catboost_cfg.get("depth", 7),
-        learning_rate=catboost_cfg.get("learning_rate", 0.035),
-        l2_leaf_reg=catboost_cfg.get("l2_leaf_reg", 6.0),
-        loss_function="CrossEntropy",
-        eval_metric="CrossEntropy",
-        random_seed=seed,
-        verbose=False,
-        allow_writing_files=False,
+    model = CatBoost(
+        params={
+            "iterations": catboost_cfg.get("iterations", 1000),
+            "depth": catboost_cfg.get("depth", 7),
+            "learning_rate": catboost_cfg.get("learning_rate", 0.035),
+            "l2_leaf_reg": catboost_cfg.get("l2_leaf_reg", 6.0),
+            "loss_function": "CrossEntropy",
+            "eval_metric": "CrossEntropy",
+            "random_seed": seed,
+            "verbose": False,
+            "allow_writing_files": False,
+        }
     )
     if val_df is not None and y_val is not None and len(val_df) > 0:
         y_val_arr = np.asarray(y_val, dtype=float)
@@ -138,12 +140,12 @@ def fit_soft_target_catboost(
 
 
 def predict_soft_target_proba(
-    model: CatBoostRegressor,
+    model: CatBoost,
     df: pd.DataFrame,
     cat_features: List[str],
     num_features: List[str],
 ) -> np.ndarray:
-    """Return predicted probabilities in (0, 1) from a CrossEntropy CatBoostRegressor."""
+    """Return predicted probabilities in (0, 1) from a CrossEntropy CatBoost model."""
     pool = Pool(df[cat_features + num_features], cat_features=cat_features)
     raw_margin = model.predict(pool, prediction_type="RawFormulaVal")
     return np.asarray(expit(raw_margin), dtype=float)
@@ -479,7 +481,7 @@ def run_syndelay_multiclass_distillation(
     for fold_idx, (tr_i, va_i) in enumerate(skf.split(train_df, y_train)):
         fold_teacher = _fit_multiclass_cb(
             train_df.iloc[tr_i],
-            train_df.iloc[va_i],
+            val_df,
             all_features,
             all_cat_features,
             seed + fold_idx,

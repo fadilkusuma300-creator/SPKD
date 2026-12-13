@@ -26,15 +26,18 @@ def safe_logit(probs: np.ndarray) -> np.ndarray:
 
 
 def _binary_nll(logits: np.ndarray, y: np.ndarray) -> float:
-    """Stable binary negative log-likelihood."""
-    probs = np.clip(expit(logits), EPS, 1.0 - EPS)
-    return float(-np.mean(y * np.log(probs) + (1.0 - y) * np.log(1.0 - probs)))
+    """Exact, overflow-safe binary negative log-likelihood matching expit(z) - y gradient."""
+    z = np.asarray(logits, dtype=float)
+    y_arr = np.asarray(y, dtype=float)
+    return float(np.mean(np.logaddexp(0.0, z) - y_arr * z))
 
 
 class TeacherBiasCalibrator:
     """Temperature-scaled bias calibrator for binary Teacher probabilities."""
 
     def __init__(self, temperature: float = 1.5, l2_reg: float = 1e-6) -> None:
+        if float(temperature) <= 0.0:
+            raise ValueError(f"temperature must be positive, got {temperature}")
         self.temperature = float(temperature)
         self.l2_reg = float(l2_reg)
         self.bias: float = 0.0
@@ -110,6 +113,9 @@ class StudentLogisticCalibrator:
         if np.all(np.isfinite(res.x)):
             self.slope = float(res.x[0])
             self.intercept = float(res.x[1])
+        else:
+            self.slope = 1.0
+            self.intercept = 0.0
         return self
 
     def transform(self, probs: np.ndarray) -> np.ndarray:

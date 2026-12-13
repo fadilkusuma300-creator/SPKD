@@ -116,21 +116,30 @@ def main() -> None:
         + [("gamma", base_t, base_a, g) for g in grid["gamma"]]
     )
 
+    # Deduplicate overlapping base configuration across one-at-a-time sweeps via cache
+    cached_aps: Dict[tuple, List[float]] = {}
     for param_name, t_val, a_val, g_val in configs_to_eval:
-        for seed in seeds:
-            set_global_seed(seed)
-            res = run_scms_distillation_method(
-                protocol=protocol,
-                method="spkd",
-                seed=seed,
-                catboost_cfg=cb_cfg,
-                temperature=t_val,
-                alpha_max=a_val,
-                gamma=g_val,
-                gd_fixed_weight=spkd_cfg["gd_fixed_weight"],
-            )
-            thr = select_best_f1_threshold(res.val_oof_y, res.val_oof_probs)
-            summary, _ = aggregate_equal_weight_windows(window_ys, res.student_probs, thr)
+        cfg_key = (float(t_val), float(a_val), float(g_val))
+        if cfg_key not in cached_aps:
+            aps: List[float] = []
+            for seed in seeds:
+                set_global_seed(seed)
+                res = run_scms_distillation_method(
+                    protocol=protocol,
+                    method="spkd",
+                    seed=seed,
+                    catboost_cfg=cb_cfg,
+                    temperature=t_val,
+                    alpha_max=a_val,
+                    gamma=g_val,
+                    gd_fixed_weight=spkd_cfg["gd_fixed_weight"],
+                )
+                thr = select_best_f1_threshold(res.val_oof_y, res.val_oof_probs)
+                summary, _ = aggregate_equal_weight_windows(window_ys, res.student_probs, thr)
+                aps.append(float(summary["ap"]))
+            cached_aps[cfg_key] = aps
+
+        for seed, ap_val in zip(seeds, cached_aps[cfg_key]):
             sens_rows.append(
                 {
                     "varied_param": param_name,
@@ -138,7 +147,7 @@ def main() -> None:
                     "alpha_max": a_val,
                     "gamma": g_val,
                     "seed": seed,
-                    "ap": summary["ap"],
+                    "ap": ap_val,
                 }
             )
 

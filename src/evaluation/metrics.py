@@ -40,6 +40,8 @@ def compute_binary_window_metrics(
     """Compute AP, AP Lift, ROC-AUC, F1, MCC, and Brier score for a single window."""
     y_arr = np.asarray(y_true, dtype=int)
     p_arr = np.asarray(probs, dtype=float)
+    if len(y_arr) == 0:
+        return {k: np.nan for k in ("ap", "ap_lift", "prevalence", "roc_auc", "f1", "mcc", "brier")}
     prevalence = float(np.mean(y_arr))
     ap = float(average_precision_score(y_arr, p_arr)) if len(np.unique(y_arr)) > 1 else np.nan
     ap_lift = float(ap / prevalence) if prevalence > 0 and not np.isnan(ap) else np.nan
@@ -66,10 +68,13 @@ def aggregate_equal_weight_windows(
         compute_binary_window_metrics(y_w, p_w, threshold)
         for y_w, p_w in zip(window_ys, window_probs)
     ]
-    keys = ["ap", "ap_lift", "roc_auc", "f1", "mcc", "brier"]
+    keys = ["ap", "ap_lift", "roc_auc", "f1", "mcc"]
     summary = {k: float(np.nanmean([m[k] for m in per_window])) for k in keys}
     pooled_y = np.concatenate(window_ys)
     pooled_p = np.concatenate(window_probs)
+    # Match manuscript Section 4.3: overall Brier aligns with pooled out-of-time & subgroup weighting.
+    summary["brier"] = float(brier_score_loss(pooled_y, pooled_p)) if len(pooled_y) > 0 else np.nan
+    summary["equal_weight_brier"] = float(np.nanmean([m["brier"] for m in per_window]))
     summary["pooled_ap"] = (
         float(average_precision_score(pooled_y, pooled_p))
         if len(np.unique(pooled_y)) > 1

@@ -90,8 +90,12 @@ syndelay:
     - 172
     - 182
   bootstrap_resamples: 5000
+  representative_run_index: 6
 
 statistics:
   alpha: 0.05
   betas: [0.10, 0.20]
   delta_mins: [0.004, 0.002]
+  sensitivity_sigma_z:
+    spkd_vs_catboost: 0.0226
+    spkd_vs_gd: 0.0241

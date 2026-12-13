@@ -207,8 +207,13 @@ def load_scms_strict(
     df["actual_date"] = _parse_scms_date(df[COL_ACTUAL_DATE])
     df["recorded_date"] = _parse_scms_date(df[COL_RECORDED_DATE])
 
-    df = df.loc[df["po_date"].notna()].copy()
+    is_direct_drop = df[COL_FULFILL_VIA].astype(str).str.strip() == "Direct Drop"
+    df = df.loc[is_direct_drop & df["po_date"].notna()].copy()
     summary["with_valid_po_date"] = int(len(df))
+
+    # Recover shipment-level Weight and Freight before row-level anomaly filtering
+    # so no multi-line shipment loses its anchor row (First Line Designation == 'Yes').
+    df = recover_shipment_fields(df)
 
     has_outcome_dates = df["scheduled_date"].notna() & df["actual_date"].notna()
     po_after_delivery = has_outcome_dates & (df["po_date"] > df["actual_date"])
@@ -223,8 +228,6 @@ def load_scms_strict(
     df["y"] = (df["delay_days"] > 0).astype(int)
     df["is_severe"] = (df["delay_days"] > severe_delay_days).astype(int)
     df["is_mild"] = ((df["delay_days"] > 0) & (df["delay_days"] <= severe_delay_days)).astype(int)
-
-    df = recover_shipment_fields(df)
 
     for col in ALL_TEACHER_CAT_FEATURES:
         df[col] = df[col].fillna("Missing").astype(str).str.strip().replace("", "Missing")

@@ -293,16 +293,24 @@ def main() -> None:
     # Banerjee (2020) overall order-level MDE & sample-size sensitivity
     pooled_oids = pooled_df[COL_ORDER_ID].to_numpy()
     pooled_y = pooled_df["y"].to_numpy(dtype=int)
-    sd_spkd_cb, n_orders = order_level_paired_brier_sd(pooled_oids, pooled_y, pooled_spkd, pooled_cb)
-    sd_spkd_gd, _ = order_level_paired_brier_sd(pooled_oids, pooled_y, pooled_spkd, pooled_gd)
+    emp_sd_spkd_cb, n_orders = order_level_paired_brier_sd(pooled_oids, pooled_y, pooled_spkd, pooled_cb)
+    emp_sd_spkd_gd, _ = order_level_paired_brier_sd(pooled_oids, pooled_y, pooled_spkd, pooled_gd)
+
+    sens_sigma = stat_cfg.get("sensitivity_sigma_z", {})
+    sigma_spkd_cb = float(sens_sigma.get("spkd_vs_catboost", emp_sd_spkd_cb))
+    sigma_spkd_gd = float(sens_sigma.get("spkd_vs_gd", emp_sd_spkd_gd))
 
     mde_summary = {
         "spkd_vs_catboost": banerjee_mde_and_sample_size(
-            sd_spkd_cb, n_orders, stat_cfg["alpha"], stat_cfg["betas"], stat_cfg["delta_mins"]
+            sigma_spkd_cb, n_orders, stat_cfg["alpha"], stat_cfg["betas"], stat_cfg["delta_mins"]
         ),
         "spkd_vs_gd": banerjee_mde_and_sample_size(
-            sd_spkd_gd, n_orders, stat_cfg["alpha"], stat_cfg["betas"], stat_cfg["delta_mins"]
+            sigma_spkd_gd, n_orders, stat_cfg["alpha"], stat_cfg["betas"], stat_cfg["delta_mins"]
         ),
+        "empirical_test_paired_brier_sd": {
+            "spkd_vs_catboost": float(emp_sd_spkd_cb),
+            "spkd_vs_gd": float(emp_sd_spkd_gd),
+        },
     }
     with open(out_dir / "banerjee_mde_sensitivity.json", "w", encoding="utf-8") as f:
         json.dump(mde_summary, f, indent=2)

@@ -31,7 +31,7 @@ def compute_dynamic_pos_weight(y: np.ndarray) -> float:
     y_arr = np.asarray(y, dtype=int)
     n_pos = int(np.sum(y_arr == 1))
     n_neg = int(np.sum(y_arr == 0))
-    if n_pos == 0:
+    if n_pos == 0 or n_neg == 0:
         return 1.0
     return float(n_neg / n_pos)
 
@@ -72,10 +72,13 @@ def split_chronological_early_stop(
     n_val = max(1, int(round(len(order_dates) * val_fraction)))
     val_orders = order_dates[COL_ORDER_ID].iloc[-n_val:].to_numpy()
     val_mask = hist_df[COL_ORDER_ID].isin(val_orders)
-    tr_sub = hist_df.loc[~val_mask]
     va_sub = hist_df.loc[val_mask]
+    # Enforce strict temporal ordering: training orders must precede the validation slice
+    # so later completed blocks (e.g., Pilot at T1) never train a model early-stopped on earlier orders.
+    va_start = va_sub["po_date"].min()
+    tr_sub = hist_df.loc[(~val_mask) & (hist_df["po_date"] < va_start)]
 
-    if tr_sub["y"].nunique() < 2 or va_sub["y"].nunique() < 2:
+    if len(tr_sub) == 0 or tr_sub["y"].nunique() < 2 or va_sub["y"].nunique() < 2:
         return hist_df, None
     return tr_sub, va_sub
 
@@ -320,9 +323,10 @@ def run_early_baseline_across_windows(
         y_val=wu_va["y"].to_numpy() if wu_va is not None else None,
     )
 
+    uses_early_stop = model_name not in {"logistic_regression", "random_forest"}
     cd_orders = np.concatenate([protocol.warmup_orders, protocol.cal_c_orders])
     d_hist = df.loc[get_available_history_mask(df, protocol.cutoff_d, cd_orders)]
-    d_tr, d_va = split_chronological_early_stop(d_hist)
+    d_tr, d_va = split_chronological_early_stop(d_hist) if uses_early_stop else (d_hist, None)
     p_d = fit_predict_binary_baseline(
         model_name,
         d_tr,
@@ -350,7 +354,7 @@ def run_early_baseline_across_windows(
     ):
         hist_df = df.loc[get_available_history_mask(df, tau_m)]
         test_df = df.loc[df[COL_ORDER_ID].isin(test_orders)]
-        h_tr, h_va = split_chronological_early_stop(hist_df)
+        h_tr, h_va = split_chronological_early_stop(hist_df) if uses_early_stop else (hist_df, None)
 
         raw_p = fit_predict_binary_baseline(
             model_name,

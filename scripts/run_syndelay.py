@@ -117,16 +117,17 @@ def main() -> None:
                 }
             )
 
+            rep_idx = min(int(syn_cfg.get("representative_run_index", 6)), max(len(seeds) - 1, 0))
             if method == "gd":
                 gd_macro.append(float(m["macro_f1"]))
                 gd_weighted.append(float(m["weighted_f1"]))
-                if idx == 0:
+                if idx == rep_idx:
                     rep_gd_probs = probs
                     rep_confusions["gd"] = m
             elif method == "spkd":
                 spkd_macro.append(float(m["macro_f1"]))
                 spkd_weighted.append(float(m["weighted_f1"]))
-                if idx == 0:
+                if idx == rep_idx:
                     rep_spkd_probs = probs
                     rep_confusions["spkd"] = m
 
@@ -135,14 +136,25 @@ def main() -> None:
     metric_cols = ["macro_f1", "weighted_f1", "early_f1", "on-time_f1", "delayed_f1"]
     res_df.groupby("model")[metric_cols].agg(["mean", "std"]).to_csv(out_dir / "table9_summary.csv")
 
+    rep_idx_final = min(int(syn_cfg.get("representative_run_index", 6)), max(len(seeds) - 1, 0))
     stats_summary = {
+        "representative_run_index": int(rep_idx_final),
+        "representative_seed": int(seeds[rep_idx_final]) if seeds else None,
         "paired_t_macro_f1_spkd_vs_gd": paired_seed_t_interval(spkd_macro, gd_macro),
         "paired_t_weighted_f1_spkd_vs_gd": paired_seed_t_interval(spkd_weighted, gd_weighted),
-        "representative_run_bootstrap_gd": stratified_multiclass_bootstrap(
-            y_test, rep_gd_probs, n_resamples=syn_cfg["bootstrap_resamples"]
+        "representative_run_bootstrap_gd": (
+            stratified_multiclass_bootstrap(
+                y_test, rep_gd_probs, n_resamples=syn_cfg["bootstrap_resamples"]
+            )
+            if rep_gd_probs is not None
+            else None
         ),
-        "representative_run_bootstrap_spkd": stratified_multiclass_bootstrap(
-            y_test, rep_spkd_probs, n_resamples=syn_cfg["bootstrap_resamples"]
+        "representative_run_bootstrap_spkd": (
+            stratified_multiclass_bootstrap(
+                y_test, rep_spkd_probs, n_resamples=syn_cfg["bootstrap_resamples"]
+            )
+            if rep_spkd_probs is not None
+            else None
         ),
         "representative_run_confusion_matrices": rep_confusions,
     }

@@ -156,16 +156,20 @@ def load_syndelay(
         for col in df.columns:
             if col in {tcol, "y"}:
                 continue
+            if _is_excluded_column(col):
+                continue
             low = col.strip().lower()
             is_priv = any(p in low for p in PRIVILEGED_COLUMN_HINTS)
-            if _is_excluded_column(col) and not is_priv:
-                continue
             if is_priv:
                 inferred_priv.append(col)
             else:
                 inferred_early.append(col)
-        early_cols = early_features if early_features is not None else inferred_early
-        priv_cols = privileged_features if privileged_features is not None else inferred_priv
+        early_cols = list(early_features) if early_features is not None else inferred_early
+        priv_cols = list(privileged_features) if privileged_features is not None else inferred_priv
+        if early_features is not None and privileged_features is None:
+            priv_cols = [c for c in priv_cols if c not in set(early_cols)]
+        elif privileged_features is not None and early_features is None:
+            early_cols = [c for c in early_cols if c not in set(priv_cols)]
     else:
         early_cols = list(early_features)
         priv_cols = list(privileged_features)
